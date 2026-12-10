@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { fetchHealth } from './api/health'
+import ChatPanel from './components/ChatPanel'
 import DocumentsPanel from './components/DocumentsPanel'
 
 type Status = 'loading' | 'ok' | 'error'
@@ -24,6 +25,7 @@ function App() {
       <h1>chatpdf</h1>
       <p>Backend: {LABELS[status]}</p>
       <DocumentsPanel />
+      <ChatPanel />
     </main>
   )
 }
