@@ -16,6 +16,13 @@ class Settings(BaseSettings):
     chunk_size: int = 500
     chunk_overlap: int = 80
 
+    # Se lee de la variable de entorno ANTHROPIC_API_KEY. Nunca se guarda en el repositorio.
+    anthropic_api_key: str = ""
+    anthropic_model: str = "claude-opus-5-5"
+    anthropic_max_tokens: int = 16000
+    # low: suficiente para responder con fragmentos ya recuperados y barato.
+    anthropic_effort: str = "low"
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]

@@ -5,6 +5,21 @@ import re
 from app.services.embeddings import EMBEDDING_DIM
 
 
+class FakeLLM:
+    """Claude falso para tests: devuelve una respuesta fija y apunta qué se le envió."""
+
+    def __init__(self, reply: str = "", error: Exception | None = None) -> None:
+        self.reply = reply
+        self.error = error
+        self.calls: list[tuple[str, str]] = []
+
+    def complete(self, system: str, user: str) -> str:
+        self.calls.append((system, user))
+        if self.error:
+            raise self.error
+        return self.reply
+
+
 class FakeEmbedder:
     """Embedder determinista para tests: bolsa de palabras con hash a EMBEDDING_DIM dimensiones.
 
