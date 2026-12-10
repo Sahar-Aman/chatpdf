@@ -1,6 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     DateTime,
     ForeignKey,
@@ -14,6 +15,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 
 from app.db.session import Base
+from app.services.embeddings import EMBEDDING_DIM
 
 
 class DocumentStatus(StrEnum):
@@ -52,6 +54,7 @@ class Chunk(Base):
     )
     position: Mapped[int]
     text: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM), default=None)
 
     document: Mapped[Document] = relationship(back_populates="chunks")
 

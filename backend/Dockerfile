@@ -8,12 +8,17 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
+ENV PATH="/app/.venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
+    FASTEMBED_CACHE_PATH=/opt/fastembed
+
+# El modelo de embeddings se descarga al construir la imagen, no al arrancar cada contenedor.
+# Está antes del código para que cambiar el código no vuelva a descargarlo.
+RUN python -c "from fastembed import TextEmbedding; TextEmbedding('sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2')"
+
 COPY alembic.ini ./
 COPY alembic ./alembic
 COPY app ./app
-
-ENV PATH="/app/.venv/bin:$PATH" \
-    PYTHONUNBUFFERED=1
 
 # Aplica las migraciones y arranca la API. Railway inyecta PORT; en local usamos 8000.
 CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

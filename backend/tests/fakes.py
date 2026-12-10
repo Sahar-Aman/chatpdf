@@ -1,0 +1,27 @@
+import hashlib
+import math
+import re
+
+from app.services.embeddings import EMBEDDING_DIM
+
+
+class FakeEmbedder:
+    """Embedder determinista para tests: bolsa de palabras con hash a EMBEDDING_DIM dimensiones.
+
+    Dos textos que comparten palabras tienen vectores parecidos, lo justo para comprobar
+    el ranking de la búsqueda sin descargar el modelo real.
+    """
+
+    def _vector(self, text: str) -> list[float]:
+        vector = [0.0] * EMBEDDING_DIM
+        for word in re.findall(r"\w+", text.lower()):
+            index = int(hashlib.md5(word.encode()).hexdigest(), 16) % EMBEDDING_DIM
+            vector[index] += 1.0
+        norm = math.sqrt(sum(value * value for value in vector)) or 1.0
+        return [value / norm for value in vector]
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self._vector(text) for text in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._vector(text)

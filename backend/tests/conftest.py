@@ -12,6 +12,8 @@ from testcontainers.community.postgres import PostgresContainer
 
 from app.db.session import get_db
 from app.main import app
+from app.services.embeddings import get_embedder
+from tests.fakes import FakeEmbedder
 
 # El contenedor "reaper" da problemas en Windows; el `with` ya limpia el contenedor.
 os.environ.setdefault("TESTCONTAINERS_RYUK_DISABLED", "true")
@@ -59,7 +61,13 @@ def enqueued(monkeypatch: pytest.MonkeyPatch) -> list[int]:
 
 
 @pytest.fixture
-def client(db: Session, enqueued: list[int]) -> Iterator[TestClient]:
+def fake_embedder() -> FakeEmbedder:
+    return FakeEmbedder()
+
+
+@pytest.fixture
+def client(db: Session, enqueued: list[int], fake_embedder: FakeEmbedder) -> Iterator[TestClient]:
     app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[get_embedder] = lambda: fake_embedder
     yield TestClient(app)
     app.dependency_overrides.clear()
