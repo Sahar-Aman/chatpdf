@@ -1,4 +1,4 @@
-import { API_URL } from './client'
+import { apiFetch, errorMessage } from './http'
 
 export type DocumentStatus = 'pending' | 'processing' | 'done' | 'failed'
 
@@ -12,7 +12,7 @@ export type DocumentItem = {
 }
 
 export async function listDocuments(): Promise<DocumentItem[]> {
-  const response = await fetch(`${API_URL}/documents`)
+  const response = await apiFetch('/documents')
   if (!response.ok) {
     throw new Error(`No se pudieron cargar los documentos (${response.status})`)
   }
@@ -20,7 +20,7 @@ export async function listDocuments(): Promise<DocumentItem[]> {
 }
 
 export async function deleteDocument(id: number): Promise<void> {
-  const response = await fetch(`${API_URL}/documents/${id}`, { method: 'DELETE' })
+  const response = await apiFetch(`/documents/${id}`, { method: 'DELETE' })
   if (!response.ok) {
     throw new Error(`No se pudo borrar el documento (${response.status})`)
   }
@@ -30,10 +30,9 @@ export async function uploadDocument(file: File): Promise<DocumentItem> {
   const body = new FormData()
   body.append('file', file)
 
-  const response = await fetch(`${API_URL}/documents`, { method: 'POST', body })
+  const response = await apiFetch('/documents', { method: 'POST', body })
   if (!response.ok) {
-    const problem = await response.json().catch(() => null)
-    throw new Error(problem?.detail ?? `Error al subir el documento (${response.status})`)
+    throw new Error(await errorMessage(response, 'Error al subir el documento'))
   }
   return response.json()
 }

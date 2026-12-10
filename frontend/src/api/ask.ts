@@ -1,4 +1,4 @@
-import { API_URL } from './client'
+import { apiFetch, errorMessage } from './http'
 
 export type Source = {
   n: number
@@ -15,15 +15,30 @@ export type AskResponse = {
   sources: Source[]
 }
 
-export async function askQuestion(question: string): Promise<AskResponse> {
-  const response = await fetch(`${API_URL}/ask`, {
+export type AgentStep = {
+  tool: string
+  input: Record<string, unknown>
+  ok: boolean
+  result: string
+}
+
+export type AgentResponse = {
+  answer: string
+  steps: AgentStep[]
+}
+
+async function post<T>(path: string, body: unknown): Promise<T> {
+  const response = await apiFetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify(body),
   })
   if (!response.ok) {
-    const problem = await response.json().catch(() => null)
-    throw new Error(problem?.detail ?? `Error al consultar (${response.status})`)
+    throw new Error(await errorMessage(response, 'Error al consultar'))
   }
   return response.json()
 }
+
+export const askQuestion = (question: string) => post<AskResponse>('/ask', { question })
+
+export const askAgent = (message: string) => post<AgentResponse>('/agent', { message })

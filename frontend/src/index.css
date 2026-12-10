@@ -101,7 +101,8 @@ button:disabled {
 }
 
 input:not([type]),
-input[type='text'] {
+input[type='text'],
+input[type='password'] {
   flex: 1;
   padding: 8px 12px;
   color: var(--text-h);
@@ -236,4 +237,51 @@ form label {
   flex-direction: column;
   gap: 4px;
   font-size: 14px;
+}
+
+/* Sesión y login */
+.session {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+  font-size: 14px;
+}
+
+button.secondary {
+  color: var(--text-h);
+  background: transparent;
+  border: 1px solid var(--border);
+}
+
+button.secondary:hover:not(:disabled) {
+  background: var(--accent-bg);
+}
+
+.auth-form {
+  flex-wrap: wrap;
+}
+
+.auth-form label {
+  flex-basis: 100%;
+}
+
+.denied {
+  color: var(--danger);
+}
+
+.toggle {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 14px;
+}
+
+code {
+  padding: 1px 6px;
+  font-size: 13px;
+  background: var(--accent-bg);
+  border-radius: 4px;
 }

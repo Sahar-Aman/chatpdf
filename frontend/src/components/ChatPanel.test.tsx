@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setToken } from '../api/auth'
 import type { AskResponse } from '../api/ask'
 import ChatPanel from './ChatPanel'
 
@@ -48,6 +49,52 @@ describe('ChatPanel', () => {
     expect(String(url)).toMatch(/\/ask$/)
     expect(init?.method).toBe('POST')
     expect(JSON.parse(String(init?.body))).toEqual({ question: '¿Cuándo abre la biblioteca?' })
+  })
+
+  it('sends the session token with the request', async () => {
+    setToken('mi-token')
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(answer))
+
+    render(<ChatPanel />)
+    await ask('hola')
+    await screen.findByText(/abre a las 9/)
+
+    const headers = fetchSpy.mock.calls[0][1]?.headers as Record<string, string>
+    expect(headers.Authorization).toBe('Bearer mi-token')
+    localStorage.clear()
+  })
+
+  it('in agent mode calls /agent and shows which tools were used and which were denied', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse({
+        answer: 'No he podido borrarlo: no tengo permiso.',
+        steps: [
+          { tool: 'search_documents', input: { query: 'informe' }, ok: true, result: '[]' },
+          {
+            tool: 'delete_document',
+            input: { document_id: 3 },
+            ok: false,
+            result: "Sin permiso: 'delete_document' requiere rol de administrador.",
+          },
+        ],
+      }),
+    )
+
+    render(<ChatPanel />)
+    await userEvent.click(screen.getByLabelText(/Modo agente/))
+    await ask('borra el contrato')
+
+    expect(await screen.findByText(/no tengo permiso/)).toBeInTheDocument()
+    const [url, init] = fetchSpy.mock.calls[0]
+    expect(String(url)).toMatch(/\/agent$/)
+    expect(JSON.parse(String(init?.body))).toEqual({ message: 'borra el contrato' })
+
+    const steps = screen.getAllByTestId('agent-step')
+    expect(steps[0]).toHaveTextContent('search_documents')
+    expect(steps[0]).toHaveTextContent('✓')
+    expect(steps[1]).toHaveTextContent('delete_document')
+    expect(steps[1]).toHaveTextContent('✗')
+    expect(steps[1]).toHaveTextContent('requiere rol de administrador')
   })
 
   it('does not allow sending an empty question', () => {
