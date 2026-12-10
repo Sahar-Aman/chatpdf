@@ -1,0 +1,65 @@
+import os
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, create_engine
+from sqlalchemy.orm import Session
+from testcontainers.community.postgres import PostgresContainer
+
+from app.db.session import get_db
+from app.main import app
+
+# El contenedor "reaper" da problemas en Windows; el `with` ya limpia el contenedor.
+os.environ.setdefault("TESTCONTAINERS_RYUK_DISABLED", "true")
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(scope="session")
+def engine() -> Iterator[Engine]:
+    """Postgres real (con pgvector) para toda la sesión de tests, migrado con Alembic."""
+    with PostgresContainer("pgvector/pgvector:pg16", driver="psycopg") as postgres:
+        url = postgres.get_connection_url()
+        alembic_cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+        alembic_cfg.set_main_option("sqlalchemy.url", url)
+        command.upgrade(alembic_cfg, "head")
+
+        engine = create_engine(url)
+        yield engine
+        engine.dispose()
+
+
+@pytest.fixture
+def db(engine: Engine) -> Iterator[Session]:
+    """Sesión aislada: todo lo que haga el test se deshace al terminar."""
+    connection = engine.connect()
+    transaction = connection.begin()
+    session = Session(
+        bind=connection, join_transaction_mode="create_savepoint", expire_on_commit=False
+    )
+    yield session
+    session.close()
+    transaction.rollback()
+    connection.close()
+
+
+@pytest.fixture
+def enqueued(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Sustituye la cola de Celery y apunta qué documentos se encolan."""
+    calls: list[int] = []
+    monkeypatch.setattr(
+        "app.api.documents.process_document_task.delay",
+        lambda document_id: calls.append(document_id),
+    )
+    return calls
+
+
+@pytest.fixture
+def client(db: Session, enqueued: list[int]) -> Iterator[TestClient]:
+    app.dependency_overrides[get_db] = lambda: db
+    yield TestClient(app)
+    app.dependency_overrides.clear()

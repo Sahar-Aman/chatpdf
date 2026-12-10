@@ -3,7 +3,14 @@ name = "chatpdf-backend"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.20.1",
+    "celery[redis]>=5.7.0",
     "fastapi>=0.162.0",
+    "psycopg[binary]>=3.3.10",
+    "pydantic-settings>=2.16.4",
+    "pypdf>=7.3.1",
+    "python-multipart>=0.0.34",
+    "sqlalchemy>=2.1.10",
     "uvicorn[standard]>=0.54.0",
 ]
 
@@ -12,6 +19,7 @@ dev = [
     "httpx>=0.28.1",
     "pytest>=9.2.0",
     "ruff>=0.17.3",
+    "testcontainers[postgres]>=4.15.0",
 ]
 
 [tool.pytest.ini_options]
@@ -20,3 +28,6 @@ pythonpath = ["."]
 
 [tool.ruff]
 line-length = 100
+
+[tool.ruff.lint.isort]
+known-third-party = ["alembic"]

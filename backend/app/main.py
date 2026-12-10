@@ -1,24 +1,19 @@
-import os
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-app = FastAPI(title="chatpdf")
+from app.api.documents import router as documents_router
+from app.core.config import settings
 
-# Orígenes del frontend permitidos, separados por comas. En producción se
-# define en la variable de entorno CORS_ORIGINS con la URL pública del frontend.
-allowed_origins = [
-    origin.strip()
-    for origin in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
-    if origin.strip()
-]
+app = FastAPI(title="chatpdf")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=allowed_origins,
+    allow_origins=settings.cors_origin_list,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(documents_router)
 
 
 @app.get("/health")
