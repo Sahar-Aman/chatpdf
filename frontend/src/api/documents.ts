@@ -19,6 +19,13 @@ export async function listDocuments(): Promise<DocumentItem[]> {
   return response.json()
 }
 
+export async function deleteDocument(id: number): Promise<void> {
+  const response = await fetch(`${API_URL}/documents/${id}`, { method: 'DELETE' })
+  if (!response.ok) {
+    throw new Error(`No se pudo borrar el documento (${response.status})`)
+  }
+}
+
 export async function uploadDocument(file: File): Promise<DocumentItem> {
   const body = new FormData()
   body.append('file', file)

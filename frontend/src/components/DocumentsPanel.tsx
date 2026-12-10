@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ChangeEvent } from 'react'
-import { listDocuments, uploadDocument } from '../api/documents'
+import { deleteDocument, listDocuments, uploadDocument } from '../api/documents'
 import type { DocumentItem, DocumentStatus } from '../api/documents'
 
 const POLL_INTERVAL_MS = 2000
@@ -63,6 +63,16 @@ function DocumentsPanel() {
     }
   }
 
+  async function handleDelete(doc: DocumentItem) {
+    if (!window.confirm(`¿Borrar "${doc.filename}" y todos sus trozos?`)) return
+    try {
+      await deleteDocument(doc.id)
+      await refresh()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error desconocido')
+    }
+  }
+
   return (
     <section>
       <h2>Documentos</h2>
@@ -87,7 +97,14 @@ function DocumentsPanel() {
             <li key={doc.id}>
               <strong>{doc.filename}</strong> — {STATUS_LABELS[doc.status]}
               {doc.status === 'done' && ` (${doc.chunk_count} trozos)`}
-              {doc.status === 'failed' && doc.error && `: ${doc.error}`}
+              {doc.status === 'failed' && doc.error && `: ${doc.error}`}{' '}
+              <button
+                type="button"
+                aria-label={`Borrar ${doc.filename}`}
+                onClick={() => void handleDelete(doc)}
+              >
+                Borrar
+              </button>
             </li>
           ))}
         </ul>

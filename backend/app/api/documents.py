@@ -61,3 +61,12 @@ def get_document(document_id: int, db: DbSession) -> Document:
     if document is None:
         raise HTTPException(404, "Documento no encontrado")
     return document
+
+
+@router.delete("/{document_id}", status_code=204)
+def delete_document(document_id: int, db: DbSession) -> None:
+    document = db.get(Document, document_id)
+    if document is None:
+        raise HTTPException(404, "Documento no encontrado")
+    db.delete(document)  # los trozos se borran en cascada
+    db.commit()

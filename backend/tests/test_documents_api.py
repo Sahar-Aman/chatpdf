@@ -1,7 +1,12 @@
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.models import Chunk
+from tests.fakes import FakeEmbedder
+from tests.test_search import add_document
 
 
 def upload(client: TestClient, content: bytes = b"hola mundo", content_type: str = "text/plain"):
@@ -66,6 +71,24 @@ def test_list_returns_newest_first(client: TestClient):
     ids = [doc["id"] for doc in client.get("/documents").json()]
 
     assert ids[:2] == [second, first]
+
+
+def test_delete_removes_document_and_its_chunks(
+    client: TestClient, db: Session, fake_embedder: FakeEmbedder
+):
+    document = add_document(db, fake_embedder, "borrar.txt", ["uno", "dos"])
+    chunk_ids = [chunk.id for chunk in document.chunks]
+
+    response = client.delete(f"/documents/{document.id}")
+
+    assert response.status_code == 204
+    assert client.get(f"/documents/{document.id}").status_code == 404
+    assert db.scalars(select(Chunk).where(Chunk.id.in_(chunk_ids))).all() == []
+    assert client.post("/search", json={"query": "uno"}).json() == []
+
+
+def test_delete_unknown_document_returns_404(client: TestClient):
+    assert client.delete("/documents/999999").status_code == 404
 
 
 def test_get_document_and_404(client: TestClient):
