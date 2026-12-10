@@ -16,6 +16,7 @@ class FakeAnthropicServer:
         self.received: dict = {}
         self.stop_reason = "end_turn"
         self.status = 200
+        self.content: list = [{"type": "text", "text": "Hola [1]"}]
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -27,7 +28,7 @@ class FakeAnthropicServer:
                         "type": "message",
                         "role": "assistant",
                         "model": "claude-opus-5-5",
-                        "content": [{"type": "text", "text": "Hola [1]"}],
+                        "content": outer.content,
                         "stop_reason": outer.stop_reason,
                         "stop_sequence": None,
                         "usage": {"input_tokens": 1, "output_tokens": 1},
@@ -74,6 +75,50 @@ def test_complete_sends_system_user_and_settings_and_returns_text(api: FakeAnthr
     assert api.received["messages"] == [{"role": "user", "content": "pregunta"}]
     assert api.received["max_tokens"] == 1000
     assert api.received["output_config"] == {"effort": "low"}
+
+
+def test_run_turn_parses_tool_calls_and_replays_the_model_content_unchanged(
+    api: FakeAnthropicServer,
+):
+    api.stop_reason = "tool_use"
+    api.content = [
+        {"type": "thinking", "thinking": "", "signature": "firma-opaca"},
+        {"type": "text", "text": "Voy a buscar."},
+        {"type": "tool_use", "id": "toolu_9", "name": "list_documents", "input": {}},
+    ]
+    llm = make_llm(api)
+    tools = [{"name": "list_documents", "description": "d", "input_schema": {"type": "object"}}]
+
+    turn = llm.run_turn("sistema", [{"role": "user", "content": "hola"}], tools)
+
+    assert turn.text == "Voy a buscar."
+    assert [(c.id, c.name, c.input) for c in turn.tool_calls] == [("toolu_9", "list_documents", {})]
+    assert api.received["tools"] == tools
+
+    # Segundo turno: se reenvía el contenido del modelo y el resultado de la herramienta.
+    api.stop_reason, api.content = "end_turn", [{"type": "text", "text": "Listo"}]
+    history = [
+        {"role": "user", "content": "hola"},
+        {"role": "assistant", "content": turn.raw_content},
+        {
+            "role": "user",
+            "content": [{"type": "tool_result", "tool_use_id": "toolu_9", "content": "[]"}],
+        },
+    ]
+    final = llm.run_turn("sistema", history, tools)
+
+    assert final.text == "Listo" and final.tool_calls == []
+    replayed = api.received["messages"][1]["content"]
+    assert [block["type"] for block in replayed] == ["thinking", "text", "tool_use"]
+    assert replayed[0]["signature"] == "firma-opaca"  # el razonamiento vuelve intacto
+    assert replayed[2]["id"] == "toolu_9"
+
+
+def test_run_turn_fails_if_the_response_was_cut_off(api: FakeAnthropicServer):
+    api.stop_reason = "max_tokens"
+
+    with pytest.raises(LLMError):
+        make_llm(api).run_turn("s", [{"role": "user", "content": "u"}], [])
 
 
 def test_complete_raises_refused_when_the_model_refuses(api: FakeAnthropicServer):

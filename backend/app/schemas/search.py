@@ -6,6 +6,22 @@ class SearchRequest(BaseModel):
     k: int = Field(default=5, ge=1, le=20)
 
 
+class AgentRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+
+
+class StepOut(BaseModel):
+    tool: str
+    input: dict
+    ok: bool
+    result: str
+
+
+class AgentResponse(BaseModel):
+    answer: str
+    steps: list[StepOut]
+
+
 class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
     k: int = Field(default=5, ge=1, le=20)

@@ -1,18 +1,30 @@
 from dataclasses import asdict
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser
 from app.db.session import get_db
-from app.schemas.search import AskRequest, AskResponse, SearchHitOut, SearchRequest
+from app.schemas.search import (
+    AgentRequest,
+    AgentResponse,
+    AskRequest,
+    AskResponse,
+    SearchHitOut,
+    SearchRequest,
+)
+from app.services.agent import run_agent
+from app.services.agent_tools import ToolContext
 from app.services.answering import answer_question
 from app.services.embeddings import Embedder, get_embedder
-from app.services.llm import LLM, LLMError, LLMRefused, get_llm
+from app.services.llm import LLM, AgentLLM, get_llm
 from app.services.retrieval import search_chunks
 
 router = APIRouter(tags=["search"])
+
+# Los errores del modelo (LLMNotConfigured, LLMRefused, LLMError) se convierten en 503/502
+# con manejadores globales registrados en app/main.py.
 
 
 @router.post("/search", response_model=list[SearchHitOut])
@@ -35,10 +47,18 @@ def ask(
     llm: Annotated[LLM, Depends(get_llm)],
 ) -> dict:
     hits = search_chunks(db, embedder.embed_query(body.question), owner_id=user.id, k=body.k)
-    try:
-        answer = answer_question(body.question, hits, llm)
-    except LLMRefused as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    except LLMError as exc:
-        raise HTTPException(status_code=502, detail="Error al consultar el modelo.") from exc
+    answer = answer_question(body.question, hits, llm)
     return {"answer": answer.answer, "sources": [asdict(source) for source in answer.sources]}
+
+
+@router.post("/agent", response_model=AgentResponse)
+def agent(
+    body: AgentRequest,
+    user: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+    embedder: Annotated[Embedder, Depends(get_embedder)],
+    llm: Annotated[AgentLLM, Depends(get_llm)],
+) -> dict:
+    # El usuario sale de la sesión autenticada; el modelo nunca decide quién es.
+    result = run_agent(body.message, ToolContext(db=db, user=user, embedder=embedder), llm)
+    return {"answer": result.answer, "steps": [asdict(step) for step in result.steps]}

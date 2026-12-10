@@ -20,6 +20,21 @@ class FakeLLM:
         return self.reply
 
 
+class FakeAgentLLM:
+    """Modelo falso para el agente: devuelve turnos preparados de antemano y apunta lo recibido."""
+
+    def __init__(self, turns: list, error: Exception | None = None) -> None:
+        self.turns = list(turns)
+        self.error = error
+        self.calls: list[dict] = []
+
+    def run_turn(self, system: str, messages: list, tools: list[dict]):
+        self.calls.append({"system": system, "messages": list(messages), "tools": tools})
+        if self.error:
+            raise self.error
+        return self.turns.pop(0)
+
+
 class FakeEmbedder:
     """Embedder determinista para tests: bolsa de palabras con hash a EMBEDDING_DIM dimensiones.
 
