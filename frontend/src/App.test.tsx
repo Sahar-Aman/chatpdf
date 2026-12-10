@@ -8,8 +8,10 @@ describe('App', () => {
   })
 
   it('shows the backend as connected when /health responds ok', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({ status: 'ok' }), { status: 200 }),
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      String(input).endsWith('/health')
+        ? new Response(JSON.stringify({ status: 'ok' }), { status: 200 })
+        : new Response('[]', { status: 200 }),
     )
 
     render(<App />)
