@@ -16,12 +16,22 @@ class Settings(BaseSettings):
     chunk_size: int = 500
     chunk_overlap: int = 80
 
+    # Secreto para firmar los JWT (variable JWT_SECRET). Sin él no se pueden emitir tokens.
+    jwt_secret: str = ""
+    access_token_minutes: int = 60
+    # Emails (separados por comas) que al registrarse reciben el rol admin.
+    admin_emails: str = ""
+
     # Se lee de la variable de entorno ANTHROPIC_API_KEY. Nunca se guarda en el repositorio.
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-opus-5-5"
     anthropic_max_tokens: int = 16000
     # low: suficiente para responder con fragmentos ya recuperados y barato.
     anthropic_effort: str = "low"
+
+    @property
+    def admin_email_list(self) -> list[str]:
+        return [email.strip().lower() for email in self.admin_emails.split(",") if email.strip()]
 
     @property
     def cors_origin_list(self) -> list[str]:

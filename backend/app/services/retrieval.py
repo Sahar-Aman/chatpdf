@@ -16,16 +16,23 @@ class SearchHit:
     score: float  # similitud coseno: 1 = idéntico, 0 = sin relación
 
 
-def search_chunks(db: Session, query_embedding: list[float], k: int = 5) -> list[SearchHit]:
+def search_chunks(
+    db: Session, query_embedding: list[float], *, owner_id: int, k: int = 5
+) -> list[SearchHit]:
     """Devuelve los `k` trozos más parecidos a la consulta (distancia coseno en pgvector).
 
-    Solo se buscan trozos de documentos ya procesados y con embedding.
+    Solo busca entre los documentos de `owner_id` (obligatorio, para no poder olvidar el filtro)
+    que ya estén procesados y tengan embedding.
     """
     distance = Chunk.embedding.cosine_distance(query_embedding)
     rows = db.execute(
         select(Chunk, Document.filename, distance.label("distance"))
         .join(Document, Document.id == Chunk.document_id)
-        .where(Document.status == DocumentStatus.DONE, Chunk.embedding.is_not(None))
+        .where(
+            Document.owner_id == owner_id,
+            Document.status == DocumentStatus.DONE,
+            Chunk.embedding.is_not(None),
+        )
         .order_by(distance)
         .limit(k)
     )

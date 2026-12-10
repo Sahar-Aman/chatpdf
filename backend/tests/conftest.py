@@ -10,10 +10,13 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session
 from testcontainers.community.postgres import PostgresContainer
 
+from app.core.config import settings
 from app.db.session import get_db
 from app.main import app
+from app.models import User
 from app.services.embeddings import get_embedder
 from tests.fakes import FakeEmbedder
+from tests.helpers import auth_headers, make_user
 
 # El contenedor "reaper" da problemas en Windows; el `with` ya limpia el contenedor.
 os.environ.setdefault("TESTCONTAINERS_RYUK_DISABLED", "true")
@@ -65,9 +68,32 @@ def fake_embedder() -> FakeEmbedder:
     return FakeEmbedder()
 
 
+@pytest.fixture(autouse=True)
+def jwt_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "jwt_secret", "secreto-solo-para-tests-0123456789abcdef")
+    monkeypatch.setattr(settings, "admin_emails", "")
+
+
 @pytest.fixture
-def client(db: Session, enqueued: list[int], fake_embedder: FakeEmbedder) -> Iterator[TestClient]:
+def overrides(db: Session, enqueued: list[int], fake_embedder: FakeEmbedder) -> Iterator[None]:
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_embedder] = lambda: fake_embedder
-    yield TestClient(app)
+    yield
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def user(db: Session) -> User:
+    return make_user(db, "ana@example.com")
+
+
+@pytest.fixture
+def anon_client(overrides: None) -> TestClient:
+    """Cliente sin sesión iniciada."""
+    return TestClient(app)
+
+
+@pytest.fixture
+def client(overrides: None, user: User) -> TestClient:
+    """Cliente con la sesión iniciada de `user` (rol normal)."""
+    return TestClient(app, headers=auth_headers(user))

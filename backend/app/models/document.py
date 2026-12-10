@@ -29,6 +29,10 @@ class Document(Base):
     __tablename__ = "documents"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    # Dueño del documento. Nulo solo en documentos anteriores a los usuarios: nadie los ve.
+    owner_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True, default=None
+    )
     filename: Mapped[str] = mapped_column(String(255))
     content_type: Mapped[str] = mapped_column(String(100))
     status: Mapped[str] = mapped_column(String(20), default=DocumentStatus.PENDING)

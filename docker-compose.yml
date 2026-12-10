@@ -3,6 +3,8 @@ x-backend-env: &backend-env
   REDIS_URL: redis://redis:6379/0
   CORS_ORIGINS: http://localhost:8081
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  JWT_SECRET: ${JWT_SECRET:-}
+  ADMIN_EMAILS: ${ADMIN_EMAILS:-}
 
 services:
   db:

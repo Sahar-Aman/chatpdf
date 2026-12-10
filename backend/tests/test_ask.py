@@ -3,9 +3,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.main import app
+from app.models import User
 from app.services.llm import LLMNotConfigured, LLMRefused, get_llm
 from tests.fakes import FakeEmbedder, FakeLLM
-from tests.test_search import add_document
+from tests.helpers import add_document, make_user
 
 
 def ask(client: TestClient, question: str = "como restablecer mi contrasena", **extra):
@@ -20,11 +21,12 @@ def llm() -> FakeLLM:
 
 
 def test_ask_answers_with_sources_from_the_documents(
-    client: TestClient, db: Session, fake_embedder: FakeEmbedder, llm: FakeLLM
+    client: TestClient, db: Session, fake_embedder: FakeEmbedder, llm: FakeLLM, user: User
 ):
     add_document(
         db,
         fake_embedder,
+        user,
         "manual.txt",
         ["para restablecer la contrasena pulsa el enlace del correo", "horario de la biblioteca"],
     )
@@ -42,6 +44,23 @@ def test_ask_answers_with_sources_from_the_documents(
     assert "contrasena" in llm.calls[0][1]
 
 
+def test_ask_never_sends_other_users_documents_to_the_model(
+    client: TestClient, db: Session, fake_embedder: FakeEmbedder, llm: FakeLLM
+):
+    other = make_user(db, "otra@example.com")
+    add_document(db, fake_embedder, other, "privado.txt", ["datos confidenciales de otra persona"])
+
+    response = ask(client, "datos confidenciales de otra persona")
+
+    assert response.json()["sources"] == []
+    assert llm.calls == []  # sin documentos propios ni siquiera se llama al modelo
+
+
+def test_ask_requires_login(anon_client: TestClient, llm: FakeLLM):
+    assert ask(anon_client).status_code == 401
+    assert llm.calls == []
+
+
 def test_ask_without_documents_says_so_and_does_not_call_the_model(
     client: TestClient, llm: FakeLLM
 ):
@@ -53,9 +72,9 @@ def test_ask_without_documents_says_so_and_does_not_call_the_model(
 
 
 def test_ask_returns_503_when_the_api_key_is_missing(
-    client: TestClient, db: Session, fake_embedder
+    client: TestClient, db: Session, fake_embedder: FakeEmbedder, user: User
 ):
-    add_document(db, fake_embedder, "a.txt", ["contenido"])
+    add_document(db, fake_embedder, user, "a.txt", ["contenido"])
 
     def not_configured():
         raise LLMNotConfigured("falta ANTHROPIC_API_KEY")
@@ -69,9 +88,9 @@ def test_ask_returns_503_when_the_api_key_is_missing(
 
 
 def test_ask_returns_502_when_the_model_refuses(
-    client: TestClient, db: Session, fake_embedder: FakeEmbedder
+    client: TestClient, db: Session, fake_embedder: FakeEmbedder, user: User
 ):
-    add_document(db, fake_embedder, "a.txt", ["contenido"])
+    add_document(db, fake_embedder, user, "a.txt", ["contenido"])
     app.dependency_overrides[get_llm] = lambda: FakeLLM(error=LLMRefused("rechazado"))
 
     assert ask(client, "contenido").status_code == 502

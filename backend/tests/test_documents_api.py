@@ -4,9 +4,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models import Chunk
+from app.models import Chunk, Document, User
 from tests.fakes import FakeEmbedder
-from tests.test_search import add_document
+from tests.helpers import add_document, make_user
 
 
 def upload(client: TestClient, content: bytes = b"hola mundo", content_type: str = "text/plain"):
@@ -73,10 +73,49 @@ def test_list_returns_newest_first(client: TestClient):
     assert ids[:2] == [second, first]
 
 
-def test_delete_removes_document_and_its_chunks(
+def test_every_documents_endpoint_requires_login(anon_client: TestClient):
+    assert anon_client.get("/documents").status_code == 401
+    assert anon_client.get("/documents/1").status_code == 401
+    assert anon_client.delete("/documents/1").status_code == 401
+    upload_response = anon_client.post("/documents", files={"file": ("a.txt", b"x", "text/plain")})
+    assert upload_response.status_code == 401
+
+
+def test_upload_assigns_the_document_to_the_logged_in_user(
+    client: TestClient, db: Session, user: User
+):
+    document_id = upload(client).json()["id"]
+
+    assert db.get(Document, document_id).owner_id == user.id
+
+
+def test_a_user_only_sees_their_own_documents(
+    client: TestClient, db: Session, fake_embedder: FakeEmbedder, user: User
+):
+    other = make_user(db, "otra@example.com")
+    mine = add_document(db, fake_embedder, user, "mio.txt", ["x"])
+    theirs = add_document(db, fake_embedder, other, "suyo.txt", ["y"])
+
+    assert [doc["id"] for doc in client.get("/documents").json()] == [mine.id]
+    assert (
+        client.get(f"/documents/{theirs.id}").status_code == 404
+    )  # 404, no 403: no revela que existe
+
+
+def test_a_user_cannot_delete_someone_elses_document(
     client: TestClient, db: Session, fake_embedder: FakeEmbedder
 ):
-    document = add_document(db, fake_embedder, "borrar.txt", ["uno", "dos"])
+    other = make_user(db, "otra@example.com")
+    theirs = add_document(db, fake_embedder, other, "suyo.txt", ["y"])
+
+    assert client.delete(f"/documents/{theirs.id}").status_code == 404
+    assert db.get(Document, theirs.id) is not None
+
+
+def test_delete_removes_document_and_its_chunks(
+    client: TestClient, db: Session, fake_embedder: FakeEmbedder, user: User
+):
+    document = add_document(db, fake_embedder, user, "borrar.txt", ["uno", "dos"])
     chunk_ids = [chunk.id for chunk in document.chunks]
 
     response = client.delete(f"/documents/{document.id}")

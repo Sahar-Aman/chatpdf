@@ -1,25 +1,9 @@
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import Chunk, Document, DocumentStatus
+from app.models import DocumentStatus, User
 from tests.fakes import FakeEmbedder
-
-
-def add_document(
-    db: Session,
-    embedder: FakeEmbedder,
-    filename: str,
-    texts: list[str],
-    status: DocumentStatus = DocumentStatus.DONE,
-) -> Document:
-    document = Document(filename=filename, content_type="text/plain", data=b"x", status=status)
-    document.chunks = [
-        Chunk(position=i, text=text, embedding=embedder.embed_query(text))
-        for i, text in enumerate(texts)
-    ]
-    db.add(document)
-    db.commit()
-    return document
+from tests.helpers import add_document, make_user
 
 
 def search(client: TestClient, query: str, **extra):
@@ -27,11 +11,12 @@ def search(client: TestClient, query: str, **extra):
 
 
 def test_search_returns_the_most_similar_chunk_first(
-    client: TestClient, db: Session, fake_embedder: FakeEmbedder
+    client: TestClient, db: Session, fake_embedder: FakeEmbedder, user: User
 ):
     add_document(
         db,
         fake_embedder,
+        user,
         "manual.txt",
         [
             "la fotosintesis convierte la luz solar en glucosa",
@@ -50,21 +35,41 @@ def test_search_returns_the_most_similar_chunk_first(
     assert hits[0]["score"] > hits[1]["score"]
 
 
-def test_search_respects_k(client: TestClient, db: Session, fake_embedder: FakeEmbedder):
-    add_document(db, fake_embedder, "a.txt", ["uno", "dos", "tres", "cuatro"])
+def test_search_respects_k(
+    client: TestClient, db: Session, fake_embedder: FakeEmbedder, user: User
+):
+    add_document(db, fake_embedder, user, "a.txt", ["uno", "dos", "tres", "cuatro"])
 
     assert len(search(client, "uno", k=2).json()) == 2
 
 
 def test_search_ignores_documents_that_are_not_done(
-    client: TestClient, db: Session, fake_embedder: FakeEmbedder
+    client: TestClient, db: Session, fake_embedder: FakeEmbedder, user: User
 ):
-    add_document(db, fake_embedder, "pendiente.txt", ["secreto"], status=DocumentStatus.PENDING)
-    add_document(db, fake_embedder, "listo.txt", ["publico"])
+    add_document(
+        db, fake_embedder, user, "pendiente.txt", ["secreto"], status=DocumentStatus.PENDING
+    )
+    add_document(db, fake_embedder, user, "listo.txt", ["publico"])
 
     filenames = {hit["filename"] for hit in search(client, "secreto publico").json()}
 
     assert filenames == {"listo.txt"}
+
+
+def test_search_never_returns_chunks_from_other_users(
+    client: TestClient, db: Session, fake_embedder: FakeEmbedder, user: User
+):
+    other = make_user(db, "otra@example.com")
+    add_document(db, fake_embedder, other, "privado.txt", ["la clave del banco es 1234"])
+    add_document(db, fake_embedder, user, "mio.txt", ["receta de paella"])
+
+    hits = search(client, "la clave del banco es 1234", k=20).json()
+
+    assert [hit["filename"] for hit in hits] == ["mio.txt"]
+
+
+def test_search_requires_login(anon_client: TestClient):
+    assert search(anon_client, "hola").status_code == 401
 
 
 def test_search_with_no_documents_returns_empty_list(client: TestClient):
