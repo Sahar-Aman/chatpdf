@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.main import app
 from app.models import User
 from app.services.llm import LLMNotConfigured, LLMRefused, get_llm
@@ -99,3 +100,20 @@ def test_ask_returns_502_when_the_model_refuses(
 def test_ask_rejects_invalid_requests(client: TestClient, llm: FakeLLM):
     assert ask(client, "").status_code == 422
     assert ask(client, "hola", k=0).status_code == 422
+
+
+def test_ask_does_not_call_the_model_when_nothing_is_relevant_enough(
+    client: TestClient,
+    db: Session,
+    fake_embedder: FakeEmbedder,
+    llm: FakeLLM,
+    user: User,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    add_document(db, fake_embedder, user, "manual.txt", ["la fotosintesis produce glucosa"])
+    monkeypatch.setattr(settings, "min_score", 0.3)
+
+    body = ask(client, "capital de australia").json()
+
+    assert body["sources"] == []
+    assert llm.calls == []  # sin fragmentos relevantes no se gasta ni una llamada

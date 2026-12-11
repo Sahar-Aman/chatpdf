@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     # estos valores y EMBEDDING_DIM en app/services/embeddings.py.
     chunk_size: int = 500
     chunk_overlap: int = 80
+    # Similitud coseno mínima para considerar relevante un fragmento. Medido con evals/: las
+    # preguntas sin respuesta llegan a 0,21 y las que sí la tienen empiezan en 0,27.
+    min_score: float = 0.22
 
     # Secreto para firmar los JWT (variable JWT_SECRET). Sin él no se pueden emitir tokens.
     jwt_secret: str = ""

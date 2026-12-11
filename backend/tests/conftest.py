@@ -72,6 +72,8 @@ def fake_embedder() -> FakeEmbedder:
 def jwt_secret(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "jwt_secret", "secreto-solo-para-tests-0123456789abcdef")
     monkeypatch.setattr(settings, "admin_emails", "")
+    # El embedder falso no tiene escala realista: el umbral se prueba aparte, explícitamente.
+    monkeypatch.setattr(settings, "min_score", 0.0)
 
 
 @pytest.fixture

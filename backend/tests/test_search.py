@@ -1,6 +1,8 @@
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.models import DocumentStatus, User
 from tests.fakes import FakeEmbedder
 from tests.helpers import add_document, make_user
@@ -83,3 +85,38 @@ def test_search_rejects_invalid_requests(client: TestClient):
     assert search(client, "").status_code == 422
     assert search(client, "hola", k=0).status_code == 422
     assert search(client, "hola", k=21).status_code == 422
+
+
+def test_search_drops_chunks_below_the_minimum_score(
+    client: TestClient,
+    db: Session,
+    fake_embedder: FakeEmbedder,
+    user: User,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    add_document(
+        db,
+        fake_embedder,
+        user,
+        "manual.txt",
+        ["para restablecer la contrasena pulsa el enlace", "la fotosintesis produce glucosa"],
+    )
+    monkeypatch.setattr(settings, "min_score", 0.3)
+
+    hits = search(client, "como restablecer mi contrasena").json()
+
+    assert [h["text"] for h in hits] == ["para restablecer la contrasena pulsa el enlace"]
+    assert all(h["score"] >= 0.3 for h in hits)
+
+
+def test_search_returns_nothing_when_no_chunk_is_relevant_enough(
+    client: TestClient,
+    db: Session,
+    fake_embedder: FakeEmbedder,
+    user: User,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    add_document(db, fake_embedder, user, "manual.txt", ["la fotosintesis produce glucosa"])
+    monkeypatch.setattr(settings, "min_score", 0.3)
+
+    assert search(client, "capital de australia").json() == []
