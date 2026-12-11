@@ -10,9 +10,17 @@ export type Source = {
   score: number
 }
 
+export type Usage = {
+  calls: number
+  input_tokens: number
+  output_tokens: number
+  cost_usd: number | null // null = precio del modelo desconocido
+}
+
 export type AskResponse = {
   answer: string
   sources: Source[]
+  usage: Usage
 }
 
 export type AgentStep = {
@@ -25,6 +33,7 @@ export type AgentStep = {
 export type AgentResponse = {
   answer: string
   steps: AgentStep[]
+  usage: Usage
 }
 
 async function post<T>(path: string, body: unknown): Promise<T> {

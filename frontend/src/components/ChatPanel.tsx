@@ -1,9 +1,22 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { askAgent, askQuestion } from '../api/ask'
-import type { AgentStep, Source } from '../api/ask'
+import type { AgentStep, Source, Usage } from '../api/ask'
 
-type Exchange = { question: string; answer: string; sources: Source[]; steps: AgentStep[] }
+type Exchange = {
+  question: string
+  answer: string
+  sources: Source[]
+  steps: AgentStep[]
+  usage?: Usage
+}
+
+function formatUsage(usage: Usage): string | null {
+  if (usage.calls === 0) return null // no se llamó al modelo: no hay nada que contar
+  const tokens = usage.input_tokens + usage.output_tokens
+  const cost = usage.cost_usd === null ? 'coste desconocido' : `$${usage.cost_usd.toFixed(4)}`
+  return `${tokens} tokens · ${cost}`
+}
 
 function ChatPanel() {
   const [question, setQuestion] = useState('')
@@ -67,6 +80,9 @@ function ChatPanel() {
                 ))}
               </ul>
             </details>
+          )}
+          {exchange.usage && formatUsage(exchange.usage) && (
+            <p className="usage">{formatUsage(exchange.usage)}</p>
           )}
         </article>
       ))}

@@ -17,6 +17,7 @@ class FakeAnthropicServer:
         self.stop_reason = "end_turn"
         self.status = 200
         self.content: list = [{"type": "text", "text": "Hola [1]"}]
+        self.usage: dict = {"input_tokens": 1, "output_tokens": 1}
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -31,7 +32,7 @@ class FakeAnthropicServer:
                         "content": outer.content,
                         "stop_reason": outer.stop_reason,
                         "stop_sequence": None,
-                        "usage": {"input_tokens": 1, "output_tokens": 1},
+                        "usage": outer.usage,
                     }
                 else:
                     payload = {"type": "error", "error": {"type": "api_error", "message": "boom"}}
@@ -119,6 +120,24 @@ def test_run_turn_fails_if_the_response_was_cut_off(api: FakeAnthropicServer):
 
     with pytest.raises(LLMError):
         make_llm(api).run_turn("s", [{"role": "user", "content": "u"}], [])
+
+
+def test_complete_reports_token_usage_and_latency(api: FakeAnthropicServer):
+    api.usage = {
+        "input_tokens": 120,
+        "output_tokens": 30,
+        "cache_read_input_tokens": 50,
+        "cache_creation_input_tokens": None,
+    }
+    seen = []
+
+    make_llm(api).complete("s", "u", on_usage=seen.append)
+
+    assert len(seen) == 1
+    assert seen[0].model == "claude-opus-5-5"
+    assert (seen[0].input_tokens, seen[0].output_tokens) == (120, 30)
+    assert (seen[0].cache_read_tokens, seen[0].cache_write_tokens) == (50, 0)
+    assert seen[0].latency_ms >= 0
 
 
 def test_complete_raises_refused_when_the_model_refuses(api: FakeAnthropicServer):

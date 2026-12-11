@@ -32,7 +32,9 @@ def test_agent_endpoint_returns_the_answer_and_the_tool_steps(client: TestClient
     response = agent(client)
 
     assert response.status_code == 200
-    assert response.json() == {"answer": "Hola Ana", "steps": []}
+    body = response.json()
+    assert (body["answer"], body["steps"]) == ("Hola Ana", [])
+    assert body["usage"]["calls"] == 0  # el modelo falso no informa de consumo
 
 
 def test_agent_endpoint_requires_login(anon_client: TestClient):

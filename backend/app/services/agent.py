@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from app.services.agent_tools import ToolContext, execute_tool, tool_definitions
-from app.services.llm import AgentLLM
+from app.services.llm import AgentLLM, OnUsage
 
 MAX_STEPS = 6  # máximo de llamadas al modelo por petición: evita bucles y gasto descontrolado
 
@@ -36,13 +36,15 @@ class AgentResult:
     steps: list[Step]
 
 
-def run_agent(message: str, ctx: ToolContext, llm: AgentLLM) -> AgentResult:
+def run_agent(
+    message: str, ctx: ToolContext, llm: AgentLLM, on_usage: OnUsage | None = None
+) -> AgentResult:
     tools = tool_definitions(ctx.user)
     messages: list = [{"role": "user", "content": message}]
     steps: list[Step] = []
 
     for _ in range(MAX_STEPS):
-        turn = llm.run_turn(SYSTEM_PROMPT, messages, tools)
+        turn = llm.run_turn(SYSTEM_PROMPT, messages, tools, on_usage)
         if not turn.tool_calls:
             return AgentResult(turn.text, steps)
 

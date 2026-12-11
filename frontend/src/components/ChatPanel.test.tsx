@@ -8,7 +8,10 @@ import ChatPanel from './ChatPanel'
 const jsonResponse = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status })
 
+const usage = { calls: 1, input_tokens: 2000, output_tokens: 400, cost_usd: 0.016 }
+
 const answer: AskResponse = {
+  usage,
   answer: 'La biblioteca abre a las 9 [1].',
   sources: [
     {
@@ -67,6 +70,7 @@ describe('ChatPanel', () => {
   it('in agent mode calls /agent and shows which tools were used and which were denied', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       jsonResponse({
+        usage,
         answer: 'No he podido borrarlo: no tengo permiso.',
         steps: [
           { tool: 'search_documents', input: { query: 'informe' }, ok: true, result: '[]' },
@@ -95,6 +99,26 @@ describe('ChatPanel', () => {
     expect(steps[1]).toHaveTextContent('delete_document')
     expect(steps[1]).toHaveTextContent('✗')
     expect(steps[1]).toHaveTextContent('requiere rol de administrador')
+  })
+
+  it('shows how many tokens the answer used and what it cost', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(answer))
+
+    render(<ChatPanel />)
+    await ask('hola')
+
+    expect(await screen.findByText(/2400 tokens/)).toHaveTextContent('$0.0160')
+  })
+
+  it('says the cost is unknown when the server has no price for the model', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse({ ...answer, usage: { ...usage, cost_usd: null } }),
+    )
+
+    render(<ChatPanel />)
+    await ask('hola')
+
+    expect(await screen.findByText(/coste desconocido/)).toBeInTheDocument()
   })
 
   it('does not allow sending an empty question', () => {

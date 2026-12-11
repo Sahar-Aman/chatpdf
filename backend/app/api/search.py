@@ -20,6 +20,7 @@ from app.services.answering import answer_question
 from app.services.embeddings import Embedder, get_embedder
 from app.services.llm import LLM, AgentLLM, get_llm
 from app.services.retrieval import search_chunks
+from app.services.usage import UsageRecorder
 
 router = APIRouter(tags=["search"])
 
@@ -47,8 +48,13 @@ def ask(
     llm: Annotated[LLM, Depends(get_llm)],
 ) -> dict:
     hits = search_chunks(db, embedder.embed_query(body.question), owner_id=user.id, k=body.k)
-    answer = answer_question(body.question, hits, llm)
-    return {"answer": answer.answer, "sources": [asdict(source) for source in answer.sources]}
+    usage = UsageRecorder(db, user.id, "ask")
+    answer = answer_question(body.question, hits, llm, usage)
+    return {
+        "answer": answer.answer,
+        "sources": [asdict(source) for source in answer.sources],
+        "usage": asdict(usage.summary()),
+    }
 
 
 @router.post("/agent", response_model=AgentResponse)
@@ -60,5 +66,10 @@ def agent(
     llm: Annotated[AgentLLM, Depends(get_llm)],
 ) -> dict:
     # El usuario sale de la sesión autenticada; el modelo nunca decide quién es.
-    result = run_agent(body.message, ToolContext(db=db, user=user, embedder=embedder), llm)
-    return {"answer": result.answer, "steps": [asdict(step) for step in result.steps]}
+    usage = UsageRecorder(db, user.id, "agent")
+    result = run_agent(body.message, ToolContext(db=db, user=user, embedder=embedder), llm, usage)
+    return {
+        "answer": result.answer,
+        "steps": [asdict(step) for step in result.steps],
+        "usage": asdict(usage.summary()),
+    }

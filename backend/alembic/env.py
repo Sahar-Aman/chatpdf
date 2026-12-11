@@ -10,7 +10,9 @@ from app.db.session import Base
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # disable_existing_loggers=False: si no, Alembic apaga los loggers de la aplicación
+    # que ya existan (p. ej. al migrar desde los tests).
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # La URL puede venir ya fijada (los tests la ponen); si no, sale de la configuración.
 if not config.get_main_option("sqlalchemy.url"):

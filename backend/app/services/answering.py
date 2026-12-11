@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass
 
-from app.services.llm import LLM
+from app.services.llm import LLM, OnUsage
 from app.services.retrieval import SearchHit
 
 NO_INFO_ANSWER = "No he encontrado información relevante en tus documentos para responder."
@@ -61,12 +61,14 @@ def extract_cited_numbers(text: str, max_n: int) -> list[int]:
     return sorted(cited)
 
 
-def answer_question(question: str, hits: list[SearchHit], llm: LLM) -> Answer:
+def answer_question(
+    question: str, hits: list[SearchHit], llm: LLM, on_usage: OnUsage | None = None
+) -> Answer:
     if not hits:
         return Answer(NO_INFO_ANSWER, [])
 
     user = f"{build_context(hits)}\n\nPregunta: {question}"
-    text = llm.complete(SYSTEM_PROMPT, user)
+    text = llm.complete(SYSTEM_PROMPT, user, on_usage)
 
     sources = [
         Source(

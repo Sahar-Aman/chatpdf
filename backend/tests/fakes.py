@@ -3,18 +3,24 @@ import math
 import re
 
 from app.services.embeddings import EMBEDDING_DIM
+from app.services.llm import LLMUsage
 
 
 class FakeLLM:
     """Claude falso para tests: devuelve una respuesta fija y apunta qué se le envió."""
 
-    def __init__(self, reply: str = "", error: Exception | None = None) -> None:
+    def __init__(
+        self, reply: str = "", error: Exception | None = None, usage: LLMUsage | None = None
+    ) -> None:
         self.reply = reply
         self.error = error
+        self.usage = usage
         self.calls: list[tuple[str, str]] = []
 
-    def complete(self, system: str, user: str) -> str:
+    def complete(self, system: str, user: str, on_usage=None) -> str:
         self.calls.append((system, user))
+        if self.usage and on_usage:
+            on_usage(self.usage)
         if self.error:
             raise self.error
         return self.reply
@@ -23,13 +29,18 @@ class FakeLLM:
 class FakeAgentLLM:
     """Modelo falso para el agente: devuelve turnos preparados de antemano y apunta lo recibido."""
 
-    def __init__(self, turns: list, error: Exception | None = None) -> None:
+    def __init__(
+        self, turns: list, error: Exception | None = None, usage: LLMUsage | None = None
+    ) -> None:
         self.turns = list(turns)
         self.error = error
+        self.usage = usage
         self.calls: list[dict] = []
 
-    def run_turn(self, system: str, messages: list, tools: list[dict]):
+    def run_turn(self, system: str, messages: list, tools: list[dict], on_usage=None):
         self.calls.append({"system": system, "messages": list(messages), "tools": tools})
+        if self.usage and on_usage:
+            on_usage(self.usage)
         if self.error:
             raise self.error
         return self.turns.pop(0)

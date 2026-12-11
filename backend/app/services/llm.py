@@ -1,3 +1,5 @@
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Protocol
@@ -37,17 +39,35 @@ class AgentTurn:
     raw_content: Any
 
 
+@dataclass(frozen=True)
+class LLMUsage:
+    """Consumo de una llamada al modelo (los tokens de razonamiento cuentan como salida)."""
+
+    model: str
+    input_tokens: int
+    output_tokens: int
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    latency_ms: int = 0
+
+
+# El modelo avisa del consumo de cada llamada mediante esta función (si se le pasa una).
+OnUsage = Callable[[LLMUsage], None]
+
+
 class LLM(Protocol):
     """Genera texto a partir de un prompt de sistema y un mensaje de usuario.
     Permite sustituir a Claude por un falso en los tests."""
 
-    def complete(self, system: str, user: str) -> str: ...
+    def complete(self, system: str, user: str, on_usage: OnUsage | None = None) -> str: ...
 
 
 class AgentLLM(Protocol):
     """Ejecuta un turno de conversación con herramientas."""
 
-    def run_turn(self, system: str, messages: list, tools: list[dict]) -> AgentTurn: ...
+    def run_turn(
+        self, system: str, messages: list, tools: list[dict], on_usage: OnUsage | None = None
+    ) -> AgentTurn: ...
 
 
 class AnthropicLLM:
@@ -57,7 +77,8 @@ class AnthropicLLM:
         self._max_tokens = max_tokens
         self._effort = effort
 
-    def _create(self, **kwargs) -> anthropic.types.Message:
+    def _create(self, on_usage: OnUsage | None, **kwargs) -> anthropic.types.Message:
+        started = time.perf_counter()
         try:
             response = self._client.messages.create(
                 model=self._model,
@@ -67,16 +88,32 @@ class AnthropicLLM:
             )
         except anthropic.APIError as exc:
             raise LLMError(f"{type(exc).__name__}: {exc}") from exc
+        if on_usage is not None:
+            usage = response.usage
+            on_usage(
+                LLMUsage(
+                    model=response.model,
+                    input_tokens=usage.input_tokens,
+                    output_tokens=usage.output_tokens,
+                    cache_read_tokens=usage.cache_read_input_tokens or 0,
+                    cache_write_tokens=usage.cache_creation_input_tokens or 0,
+                    latency_ms=round((time.perf_counter() - started) * 1000),
+                )
+            )
         if response.stop_reason == "refusal":
             raise LLMRefused("El modelo rechazó la petición.")
         return response
 
-    def complete(self, system: str, user: str) -> str:
-        response = self._create(system=system, messages=[{"role": "user", "content": user}])
+    def complete(self, system: str, user: str, on_usage: OnUsage | None = None) -> str:
+        response = self._create(
+            on_usage, system=system, messages=[{"role": "user", "content": user}]
+        )
         return "".join(block.text for block in response.content if block.type == "text")
 
-    def run_turn(self, system: str, messages: list, tools: list[dict]) -> AgentTurn:
-        response = self._create(system=system, messages=messages, tools=tools)
+    def run_turn(
+        self, system: str, messages: list, tools: list[dict], on_usage: OnUsage | None = None
+    ) -> AgentTurn:
+        response = self._create(on_usage, system=system, messages=messages, tools=tools)
         if response.stop_reason == "max_tokens":
             raise LLMError("La respuesta del modelo se cortó (max_tokens).")
         return AgentTurn(
